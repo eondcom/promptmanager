@@ -896,16 +896,30 @@ app.post('/api/git/commit-and-push', async (req, res) => {
             }
         }
 
-        // 3. Git push
+        // 3. Git push (원격 저장소가 있는 경우에만)
         try {
-            const { stdout: pushResult } = await execAsync(`git push origin ${branch}`);
-            results.push(`✅ Git push 완료: ${pushResult.trim()}`);
-        } catch (pushError) {
-            if (pushError.message.includes('no upstream branch')) {
-                const { stdout: upstreamResult } = await execAsync(`git push --set-upstream origin ${branch}`);
-                results.push(`✅ 업스트림 설정 및 푸시 완료: ${upstreamResult.trim()}`);
+            // 먼저 원격 저장소가 설정되어 있는지 확인
+            await execAsync('git remote get-url origin');
+            
+            // 원격 저장소가 있으면 푸시 시도
+            try {
+                const { stdout: pushResult } = await execAsync(`git push origin ${branch}`);
+                results.push(`✅ Git push 완료: ${pushResult.trim()}`);
+            } catch (pushError) {
+                if (pushError.message.includes('no upstream branch')) {
+                    const { stdout: upstreamResult } = await execAsync(`git push --set-upstream origin ${branch}`);
+                    results.push(`✅ 업스트림 설정 및 푸시 완료: ${upstreamResult.trim()}`);
+                } else {
+                    throw pushError;
+                }
+            }
+        } catch (remoteError) {
+            // 원격 저장소가 설정되지 않은 경우
+            if (remoteError.message.includes('No such remote') || 
+                remoteError.message.includes('does not appear to be a git repository')) {
+                results.push('⚠️ 원격 저장소(origin)가 설정되지 않음 - 로컬 커밋만 완료');
             } else {
-                throw pushError;
+                results.push(`⚠️ Git push 실패: ${remoteError.message}`);
             }
         }
 
