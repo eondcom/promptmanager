@@ -1,0 +1,1 @@
+{"specs":"# 프로젝트 기술 스펙\n\n## 기술 스택\n- **Frontend**: HTML5, CSS3, Alpine.js, Tailwind CSS v4\n- **Backend**: Node.js, Express.js\n- **Database**: File-based (JSON, Markdown)\n- **Version Control**: Git\n\n## 아키텍처\n- data/ :데이터 저장소","updatedAt":"2025-06-23T18:45:10.229Z"}

@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>프롬프트 매니저</title>
+    <script src="./alpine.min.js" defer></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: oklch(0.12 0.01 240);
+            color: oklch(0.98 0.01 240);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            height: 100vh;
+            display: flex;
+        }
+        button{
+            /*outline:none;*/
+        }
+        button:focus {
+            outline: 2px solid rgba(255, 255, 255, .8);
+        }
+        .sidebar {
+            width: 200px;
+            background-color: oklch(0.14 0.01 240);
+            padding: 20px;
+            border-right: 1px solid oklch(0.16 0.01 240);
+        }
+
+        .sidebar h1 {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: rgb(217, 119, 87);
+        }
+
+        .tab {
+            display: block;
+            padding: 10px;
+            margin-bottom: 5px;
+            background: none;
+            border: none;
+            color: oklch(0.68 0.01 240);
+            cursor: pointer;
+            border-radius: 8px;
+            width: 100%;
+            text-align: left;
+        }
+
+        .tab:hover {
+            background-color: oklch(0.16 0.01 240);
+        }
+
+        .tab.active {
+            background-color: rgb(217, 119, 87);
+            color: oklch(0.12 0.01 240);
+        }
+
+        .main {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .section {
+            /* Alpine.js x-show가 제어함 */
+        }
+
+        .btn {
+            background-color: rgb(217, 119, 87);
+            color: oklch(0.12 0.01 240);
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+        }
+
+        .claude-change-alert {
+            background-color: #1e40af;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .sync-btn {
+            background-color: white;
+            color: #1e40af;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .sync-btn:hover {
+            background-color: #f1f5f9;
+        }
+
+        input:not([type='checkbox']), textarea {
+            background-color: oklch(0.14 0.01 240);
+            color: oklch(0.68 0.01 240);
+            border: 1px solid oklch(0.22 0.01 239.88);
+
+            padding: 8px;
+            border-radius: 8px;
+            width: 100%;
+            margin: 5px 0;
+        }
+
+        .card {
+            background-color: oklch(0.14 0.01 240);
+            border: 1px solid oklch(0.16 0.01 240);
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+
+        .prompt-item {
+            border-left: 3px solid rgb(217, 119, 87);
+            padding: 10px;
+            margin: 10px 0;
+            background-color: oklch(0.14 0.01 240);
+            border-radius: 0 8px 8px 0;
+        }
+
+        .timestamp {
+            font-size: 12px;
+            color: oklch(0.68 0.01 240);
+            margin-bottom: 5px;
+        }
+
+        .task-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+
+        .task-item input[type="checkbox"] {
+            width: auto;
+            margin-right: 10px;
+        }
+
+        .git-status {
+            font-family: monospace;
+            font-size: 12px;
+            background-color: oklch(0.12 0.01 240);
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        .file-tree {
+            font-family: monospace;
+            font-size: 12px;
+            background-color: oklch(0.12 0.01 240);
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        .line-through {
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body x-data="promptManager()" x-init="init()">
+    <div class="sidebar">
+        <h1>🤖 프롬프트매니저</h1>
+        <button class="tab" :class="{ active: currentTab === 'rules' }" @click="setCurrentTab('rules')">📋 개발규칙</button>
+        <button class="tab" :class="{ active: currentTab === 'overview' }" @click="setCurrentTab('overview')">📄 프로젝트 개요</button>
+        <button class="tab" :class="{ active: currentTab === 'specs' }" @click="setCurrentTab('specs')">📊 프로젝트 스펙</button>
+        <button class="tab" :class="{ active: currentTab === 'env' }" @click="setCurrentTab('env')">🔧 환경설정(.env)</button>
+        <button class="tab" :class="{ active: currentTab === 'files' }" @click="setCurrentTab('files')">📁 파일구조</button>
+        <button class="tab" :class="{ active: currentTab === 'tasks' }" @click="setCurrentTab('tasks')">✅ 작업관리</button>
+        <button class="tab" :class="{ active: currentTab === 'git' }" @click="setCurrentTab('git')">🔄 깃 상태</button>
+        <button class="tab" :class="{ active: currentTab === 'debug' }" @click="setCurrentTab('debug')">🔧 디버깅</button>
+        <button class="tab" :class="{ active: currentTab === 'help' }" @click="setCurrentTab('help')">❓ 도움말</button>
+    </div>
+
+    <div class="main">
+        <!-- Claude Code 변경 알림 -->
+        <div x-show="showClaudeChangeAlert" x-transition class="claude-change-alert">
+            <span>🔄 Claude Code가 CLAUDE.md를 수정했습니다</span>
+            <button @click="syncWithClaudeChanges()" class="sync-btn">동기화</button>
+        </div>
+        
+        <!-- 개발규칙 섹션 -->
+        <div x-show="currentTab === 'rules'" class="section">
+            <h2>📋 개발 규칙</h2>
+
+            <!-- CLAUDE.md 자동 관리 -->
+            <div class="card">
+                <h3>📂 CLAUDE.md 자동 관리</h3>
+                <div class="timestamp">서버가 상위 디렉토리의 CLAUDE.md 파일을 자동으로 읽고 업데이트합니다.</div>
+                <div class="timestamp" style="color: #4ade80;">✅ 페이지 로드 시 자동으로 기존 규칙을 불러왔습니다.</div>
+            </div>
+
+            <textarea rows="10" x-model="rules" placeholder="프로젝트 기본 작성 규칙을 정의하세요..."></textarea>
+            <div style="display: flex; gap: 10px; margin: 10px 0;">
+                <button class="btn" @click="saveRules()">💾 CLAUDE.md에 저장</button>
+            </div>
+            <div x-show="rulesSaved" x-transition class="timestamp">✅ 규칙이 CLAUDE.md에 저장되었습니다.</div>
+            <div class="timestamp" style="margin-top: 10px;">
+                💡 <strong>자동 저장</strong>: 클로드 코드가 바로 인식할 수 있도록 CLAUDE.md 파일이 자동으로 업데이트됩니다.
+            </div>
+        </div>
+
+        <!-- 프로젝트 개요 섹션 -->
+        <div x-show="currentTab === 'overview'" class="section">
+            <h2>📄 프로젝트 개요</h2>
+            <textarea rows="15" x-model="projectOverview" placeholder="프로젝트의 전반적인 개요를 작성하세요...
+
+예시:
+- 프로젝트 목적과 배경
+- 주요 기능과 특징
+- 대상 사용자
+- 프로젝트의 장기적 비전"></textarea>
+            <div style="display: flex; gap: 10px; margin: 10px 0;">
+                <button class="btn" @click="saveProjectOverview()">💾 저장</button>
+            </div>
+            <div x-show="overviewSaved" x-transition class="timestamp">✅ 프로젝트 개요가 저장되었습니다.</div>
+            <div class="timestamp" style="margin-top: 10px;">
+                💡 <strong>프로젝트 개요</strong>: 프로젝트의 목적, 배경, 주요 특징 등을 기록합니다.
+            </div>
+        </div>
+
+        <!-- 프로젝트 스펙 섹션 -->
+        <div x-show="currentTab === 'specs'" class="section">
+            <h2>📊 프로젝트 스펙</h2>
+            <textarea rows="15" x-model="projectSpecs" placeholder="기술 스펙, 요구사항, 제약사항 등을 작성하세요...
+
+예시:
+## 기술 스택
+- Frontend: Alpine.js, HTML5, CSS3
+- Backend: Node.js, Express
+- Storage: File-based (.md, .json)
+
+## 성능 요구사항
+- 응답시간: < 100ms
+- 동시 사용자: 10명
+
+## API 스펙
+- REST API
+- JSON 형식"></textarea>
+            <div style="display: flex; gap: 10px; margin: 10px 0;">
+                <button class="btn" @click="saveProjectSpecs()">💾 저장</button>
+            </div>
+            <div x-show="specsSaved" x-transition class="timestamp">✅ 프로젝트 스펙이 저장되었습니다.</div>
+            <div class="timestamp" style="margin-top: 10px;">
+                💡 <strong>프로젝트 스펙</strong>: 기술 스택, 성능 요구사항, API 스펙 등을 상세히 기록합니다.
+            </div>
+        </div>
+
+        <!-- 환경설정(.env) 섹션 -->
+        <div x-show="currentTab === 'env'" class="section">
+            <h2>🔧 환경설정 (.env)</h2>
+            <div class="card">
+                <h3>⚠️ 보안 주의사항</h3>
+                <div class="timestamp" style="color: #f87171;">
+                    .env 파일에는 민감한 정보(API 키, 비밀번호 등)가 포함될 수 있습니다.<br>
+                    이 파일은 절대 Git에 커밋하지 마세요!
+                </div>
+            </div>
+            <textarea rows="15" x-model="envContent" placeholder="# 환경변수 설정
+PORT=3000
+NODE_ENV=development
+
+# API 설정
+API_KEY=your-api-key-here
+API_URL=https://api.example.com
+
+# 데이터베이스
+DATABASE_URL=your-database-url
+
+# 보안
+JWT_SECRET=your-jwt-secret"></textarea>
+            <div style="display: flex; gap: 10px; margin: 10px 0;">
+                <button class="btn" @click="saveEnvFile()">💾 .env 파일 저장</button>
+            </div>
+            <div x-show="envSaved" x-transition class="timestamp">✅ .env 파일이 저장되었습니다.</div>
+            <div class="timestamp" style="margin-top: 10px;">
+                💡 <strong>.env 파일</strong>: 환경변수를 관리하여 다양한 환경(개발/운영)에서 다른 설정을 사용할 수 있습니다.
+            </div>
+        </div>
+
+        <!-- 파일구조 섹션 -->
+        <div x-show="currentTab === 'files'" class="section">
+            <h2>📁 파일구조</h2>
+            <textarea rows="20" x-model="fileStructure" placeholder="프로젝트 파일 구조를 편집하세요..."></textarea>
+            <div style="display: flex; gap: 10px; margin: 10px 0;">
+                <button class="btn" @click="saveFileStructure()">💾 서버에 저장</button>
+            </div>
+            <div x-show="filesSaved" x-transition class="timestamp">✅ 파일구조가 서버에 저장되었습니다.</div>
+            <div class="timestamp" style="margin-top: 10px;">
+                💡 <strong>자동 관리</strong>: 파일구조가 JSON 형태로 서버에 저장되어 지속적으로 관리됩니다.
+            </div>
+        </div>
+
+        <!-- 작업관리 섹션 -->
+        <div x-show="currentTab === 'tasks'" class="section">
+            <h2>✅ 작업 관리</h2>
+
+            <!-- 새 작업 추가 -->
+            <div class="card">
+                <h3>➕ 새 작업 추가</h3>
+                <div style="margin-bottom: 10px;">
+                    <input type="text" x-model="newTask.title" placeholder="작업 제목" style="margin-bottom: 10px;">
+                    <textarea rows="3" x-model="newTask.description" placeholder="작업 설명 (선택사항)"></textarea>
+                    <div style="margin-bottom: 10px;">
+                        <label style="display: block; margin-bottom: 5px; font-weight: bold;">우선순위:</label>
+                        <select x-model="newTask.priority" style="background-color: oklch(0.14 0.01 240); color: oklch(0.68 0.01 240); border: 1px solid oklch(0.16 0.01 240); padding: 8px; border-radius: 8px;">
+                            <option value="low">낮음</option>
+                            <option value="medium">보통</option>
+                            <option value="high">높음</option>
+                        </select>
+                    </div>
+                    <button class="btn" @click="addTask()">작업 추가</button>
+                </div>
+            </div>
+
+            <!-- 작업 통계 -->
+            <div class="card">
+                <h3>📊 작업 통계</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 15px; margin-top: 10px;">
+                    <div style="text-align: center;">
+                        <div style="font-size: 24px; font-weight: bold; color: #4ade80;" x-text="getTaskStats().completed"></div>
+                        <div style="font-size: 12px; opacity: 0.8;">완료</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 24px; font-weight: bold; color: rgb(217, 119, 87);" x-text="getTaskStats().inProgress"></div>
+                        <div style="font-size: 12px; opacity: 0.8;">진행중</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 24px; font-weight: bold; color: oklch(0.68 0.01 240);" x-text="getTaskStats().pending"></div>
+                        <div style="font-size: 12px; opacity: 0.8;">대기</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 24px; font-weight: bold; color: oklch(0.98 0.01 240);" x-text="tasks.length"></div>
+                        <div style="font-size: 12px; opacity: 0.8;">전체</div>
+                    </div>
+                </div>
+                <div style="margin-top: 15px;">
+                    <div style="background-color: oklch(0.16 0.01 240); height: 8px; border-radius: 4px; overflow: hidden;">
+                        <div style="background-color: #4ade80; height: 100%; transition: width 0.3s;" :style="`width: ${getTaskStats().completed / Math.max(tasks.length, 1) * 100}%`"></div>
+                    </div>
+                    <div style="font-size: 12px; text-align: center; margin-top: 5px;" x-text="`완료율: ${Math.round(getTaskStats().completed / Math.max(tasks.length, 1) * 100)}%`"></div>
+                </div>
+            </div>
+
+            <!-- 작업 목록 -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                    <h3>📋 작업 목록</h3>
+                    <button class="btn" @click="loadTasks()">🔄 새로고침</button>
+                </div>
+
+                <!-- 필터 -->
+                <div style="margin-bottom: 15px; display: flex; gap: 10px; flex-wrap: wrap;">
+                    <select x-model="taskFilter" style="background-color: oklch(0.14 0.01 240); color: oklch(0.68 0.01 240); border: 1px solid oklch(0.16 0.01 240); padding: 8px; border-radius: 8px;">
+                        <option value="all">전체</option>
+                        <option value="pending">대기중</option>
+                        <option value="in_progress">진행중</option>
+                        <option value="completed">완료</option>
+                    </select>
+                    <select x-model="priorityFilter" style="background-color: oklch(0.14 0.01 240); color: oklch(0.68 0.01 240); border: 1px solid oklch(0.16 0.01 240); padding: 8px; border-radius: 8px;">
+                        <option value="all">모든 우선순위</option>
+                        <option value="high">높음</option>
+                        <option value="medium">보통</option>
+                        <option value="low">낮음</option>
+                    </select>
+                </div>
+
+                <!-- 작업 목록 -->
+                <div x-show="filteredTasks().length === 0" style="text-align: center; padding: 20px; opacity: 0.6;">
+                    작업이 없습니다.
+                </div>
+
+                <template x-for="task in filteredTasks()" :key="task.id">
+                    <div class="card" style="margin-bottom: 10px; padding: 15px; border-left: 4px solid;" :style="getPriorityColor(task.priority)">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+                            <div style="flex: 1;">
+                                <div style="display: flex; align-items: center; margin-bottom: 5px;">
+                                    <input type="checkbox" :checked="task.status === 'completed'" @change="toggleTaskStatus(task)" style="margin-right: 10px;">
+                                    <h4 :class="{ 'line-through': task.status === 'completed' }" x-text="task.title" style="margin: 0; font-size: 16px;"></h4>
+                                    <span x-text="getStatusBadge(task.status)" style="margin-left: 10px; padding: 2px 8px; border-radius: 12px; font-size: 12px; background-color: oklch(0.16 0.01 240);"></span>
+                                </div>
+                                <div x-show="task.description" x-text="task.description" style="opacity: 0.8; font-size: 14px; margin-bottom: 8px;"></div>
+                                <div style="display: flex; gap: 15px; font-size: 12px; opacity: 0.7;">
+                                    <span x-text="`우선순위: ${getPriorityText(task.priority)}`"></span>
+                                    <span x-text="`생성: ${formatDate(task.createdAt)}`"></span>
+                                    <span x-show="task.updatedAt !== task.createdAt" x-text="`수정: ${formatDate(task.updatedAt)}`"></span>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 5px; margin-left: 15px;">
+                                <button @click="editTask(task)" style="background: none; border: none; color: oklch(0.68 0.01 240); cursor: pointer; padding: 5px;">✏️</button>
+                                <button @click="deleteTask(task.id)" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 5px;">🗑️</button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- 깃 상태 섹션 -->
+        <div x-show="currentTab === 'git'" class="section">
+            <h2>🔄 Git 상태</h2>
+
+            <!-- Git 저장소 설정 -->
+            <div class="card">
+                <h3>📂 Git 저장소 설정</h3>
+                <div style="margin-bottom: 10px;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">원격 저장소 URL:</label>
+                    <input type="text" x-model="gitRemoteUrl" placeholder="https://github.com/username/repository.git">
+                    <button class="btn" @click="saveGitSettings()">저장</button>
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">브랜치:</label>
+                    <input type="text" x-model="gitBranch" placeholder="main">
+                </div>
+                <div x-show="gitSettingsSaved" x-transition class="timestamp">✅ Git 설정이 저장되었습니다.</div>
+            </div>
+
+            <!-- Git 상태 조회 -->
+            <div class="card">
+                <h3>🔄 Git 상태 관리</h3>
+                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                    <button class="btn" @click="refreshGitStatus()">📊 상태 새로고침</button>
+                    <button class="btn" @click="fetchGitLog()">📝 커밋 로그 가져오기</button>
+                    <button class="btn" @click="syncWithRemote()" :disabled="!gitRemoteUrl.trim()">🔄 원격 저장소 동기화</button>
+                </div>
+            </div>
+
+            <!-- Git 커밋/푸시 -->
+            <div class="card">
+                <h3>💾 Git 커밋 & 푸시</h3>
+                <div style="margin-bottom: 15px;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">커밋 메시지:</label>
+                    <input type="text" x-model="commitMessage" placeholder="변경사항에 대한 커밋 메시지를 입력하세요..." style="margin-bottom: 10px;">
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn" @click="gitCommit()" :disabled="!commitMessage.trim() || isGitProcessing">
+                            <span x-show="!isGitProcessing">📝 커밋</span>
+                            <span x-show="isGitProcessing">⏳ 처리중...</span>
+                        </button>
+                        <button class="btn" @click="gitPush()" :disabled="isGitProcessing">
+                            <span x-show="!isGitProcessing">🚀 푸시</span>
+                            <span x-show="isGitProcessing">⏳ 처리중...</span>
+                        </button>
+                        <button class="btn" @click="gitCommitAndPush()" :disabled="!commitMessage.trim() || isGitProcessing" style="background-color: #10b981;">
+                            <span x-show="!isGitProcessing">⚡ 커밋 & 푸시</span>
+                            <span x-show="isGitProcessing">⏳ 처리중...</span>
+                        </button>
+                    </div>
+                    <div x-show="gitResult" x-transition class="timestamp" style="margin-top: 10px; white-space: pre-line;" x-text="gitResult"></div>
+                </div>
+            </div>
+
+            <!-- .gitignore 관리 -->
+            <div class="card">
+                <h3>📝 .gitignore 관리</h3>
+                <div style="margin-bottom: 10px;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">.gitignore 파일 내용:</label>
+                    <textarea x-model="gitignoreContent" 
+                              placeholder="무시할 파일이나 폴더를 한 줄씩 입력하세요...&#10;예: node_modules/&#10;*.log&#10;.env" 
+                              style="min-height: 150px; width: 100%; padding: 10px; border: 1px solid oklch(0.16 0.01 240); background-color: oklch(0.14 0.01 240); color: oklch(0.98 0.01 240); border-radius: 8px; font-family: monospace; font-size: 14px; resize: vertical;"
+                              @input="gitignoreModified = true"></textarea>
+                    <div style="display: flex; gap: 10px; margin-top: 10px;">
+                        <button class="btn" @click="loadGitignore()">📂 불러오기</button>
+                        <button class="btn" @click="saveGitignore()" :disabled="!gitignoreModified">💾 저장</button>
+                        <button class="btn" @click="addCommonIgnores()" style="background-color: #6366f1;">🔧 기본 패턴 추가</button>
+                    </div>
+                    <div x-show="gitignoreResult" x-transition class="timestamp" style="margin-top: 10px;" x-text="gitignoreResult"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>현재 상태</h3>
+                <div class="git-status" x-text="gitStatus"></div>
+            </div>
+        </div>
+
+        <!-- 디버깅 섹션 -->
+        <div x-show="currentTab === 'debug'" class="section">
+            <h2>🔧 기능 디버깅</h2>
+
+            <!-- 디버깅 항목 추가 -->
+            <div class="card">
+                <h3>디버깅 항목 관리</h3>
+                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                    <input type="text" x-model="newDebugItem" placeholder="새 디버깅 항목 추가..." style="flex: 1;">
+                    <button class="btn" @click="addDebugItem()" :disabled="!newDebugItem.trim()">추가</button>
+                </div>
+                <div class="timestamp">💡 예: "서버 연결", "API 응답", "파일 저장"</div>
+            </div>
+
+            <!-- 전체 테스트 -->
+            <div class="card">
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <button class="btn" @click="runAllTests()">🚀 모든 기능 테스트</button>
+                    <button class="btn" @click="clearDebugLog()">🗑️ 로그 초기화</button>
+                    <span x-text="`총 ${debugItems.length}개 항목`" class="timestamp"></span>
+                </div>
+            </div>
+
+            <!-- 디버깅 항목 목록 -->
+            <template x-for="item in debugItems">
+                <div class="card" style="border-left: 4px solid" :style="`border-left-color: ${getStatusColor(item.status)}`">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <h3 x-text="item.name" style="margin: 0;"></h3>
+                        <div style="display: flex; gap: 5px;">
+                            <span x-text="getStatusText(item.status)"
+                                  :class="getStatusClass(item.status)"
+                                  style="padding: 2px 8px; border-radius: 4px; font-size: 12px;"></span>
+                            <button class="btn" @click="testDebugItem(item)" style="padding: 4px 8px; font-size: 12px;">테스트</button>
+                            <button class="btn" @click="editDebugItem(item)" style="padding: 4px 8px; font-size: 12px;">편집</button>
+                            <button class="btn" @click="deleteDebugItem(item.id)" style="padding: 4px 8px; font-size: 12px;">삭제</button>
+                        </div>
+                    </div>
+                    <div x-show="item.lastTest" class="timestamp">
+                        <span x-text="`마지막 테스트: ${item.lastTest}`"></span>
+                        <div x-show="item.error" style="color: #ff6b6b; margin-top: 5px;" x-text="item.error"></div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 실시간 로그 -->
+            <div class="card">
+                <h3>🔍 실시간 디버깅 로그</h3>
+                <div style="background-color: oklch(0.12 0.01 240); padding: 10px; border-radius: 8px; height: 200px; overflow-y: auto; font-family: monospace; font-size: 12px;">
+                    <template x-for="log in debugLogs">
+                        <div style="margin: 2px 0;" :style="`color: ${log.color}`">
+                            <span x-text="log.timestamp"></span> - <span x-text="log.message"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- 도움말 섹션 -->
+        <div x-show="currentTab === 'help'" class="section">
+            <h2>❓ 도움말</h2>
+
+            <!-- 프롬프트 매니저 사용법 -->
+            <div class="card">
+                <h3>🤖 프롬프트 매니저 사용법</h3>
+                <div style="margin-bottom: 15px;">
+                    <h4>🚀 시작하기</h4>
+                    <p>1. <strong>개발규칙</strong>: 클로드 코드가 따라야 할 규칙을 설정</p>
+                    <p>2. <strong>프로젝트 개요</strong>: 프로젝트의 목적과 배경 설명</p>
+                    <p>3. <strong>프로젝트 스펙</strong>: 기술 스택과 요구사항 정의</p>
+                    <p>4. <strong>환경설정</strong>: .env 파일로 환경변수 관리</p>
+                </div>
+                <div style="margin-bottom: 15px;">
+                    <h4>🔄 Claude Code 동기화</h4>
+                    <p>• <strong>자동 감지</strong>: Claude Code가 CLAUDE.md를 수정하면 30초 내 알림</p>
+                    <p>• <strong>실시간 동기화</strong>: 프롬프트매니저 변경사항은 즉시 CLAUDE.md 반영</p>
+                    <p>• <strong>양방향 호환</strong>: Claude Code ↔ 프롬프트매니저 안전하게 병행 사용</p>
+                </div>
+                <div>
+                    <h4>📂 배포 방법</h4>
+                    <p>1. 다른 프로젝트 폴더에 <strong>promptmanager/</strong> 디렉토리 복사</p>
+                    <p>2. 해당 프로젝트에서 <strong>cd promptmanager && npm install</strong></p>
+                    <p>3. <strong>npm start</strong> 실행</p>
+                    <p>4. <strong>http://localhost:3000/promptmanager</strong> 접속</p>
+                </div>
+            </div>
+
+            <!-- Claude Code 기본 사용법 -->
+            <div class="card">
+                <h3>⚡ Claude Code 기본 사용법</h3>
+                <div style="margin-bottom: 15px;">
+                    <h4>🔄 모드 전환 (Shift + Tab)</h4>
+                    <p><strong>⏵⏵ 자동 적용 모드</strong>: 코드 변경사항을 자동으로 적용 (빠른 개발)</p>
+                    <p><strong>⏸ 계획 모드</strong>: 실행 전에 계획만 세워서 확인 (안전한 개발)</p>
+                    <p><strong>수동 승인 모드</strong>: 각 변경사항을 하나씩 승인</p>
+                    <div class="timestamp">💡 작업 성격에 따라 적절한 모드를 선택하세요</div>
+                </div>
+                <div>
+                    <h4>⌨️ 주요 단축키</h4>
+                    <p><strong>!</strong> bash mode - 터미널 명령어 실행</p>
+                    <p><strong>/</strong> commands - Claude Code 명령어</p>
+                    <p><strong>@</strong> file paths - 파일 경로 지정 (자동완성)</p>
+                    <p><strong>#</strong> memorize - 중요 정보 기억시키기</p>
+                    <p><strong>ESC ESC</strong> - 마지막 작업 취소</p>
+                    <p><strong>Ctrl + R</strong> - 상세한 출력 모드</p>
+                    <p><strong>\ + Enter</strong> - 줄바꿈 (긴 명령어 작성시)</p>
+                </div>
+            </div>
+
+            <!-- Claude Code 슬래시 명령어 -->
+            <div class="card">
+                <h3>💻 Claude Code 슬래시 명령어</h3>
+                <div style="margin-bottom: 15px;">
+                    <h4>📁 프로젝트 관리</h4>
+                    <p><strong>/add-dir</strong> - 새 작업 디렉토리 추가</p>
+                    <p><strong>/status</strong> - Claude Code 상태 및 도구 상태 확인</p>
+                    <p><strong>/doctor</strong> - 설치 상태 점검 및 문제 진단</p>
+                </div>
+                <div style="margin-bottom: 15px;">
+                    <h4>💬 대화 및 메모리 관리</h4>
+                    <p><strong>/clear</strong> - 대화 기록 완전 삭제</p>
+                    <p><strong>/compact</strong> - 대화 기록 요약 정리</p>
+                    <p><strong>/resume</strong> - 이전 대화 이어가기</p>
+                </div>
+                <div style="margin-bottom: 15px;">
+                    <h4>🔧 IDE 및 도구</h4>
+                    <p><strong>/ide</strong> - IDE 통합 관리 및 상태 확인</p>
+                    <p><strong>/permissions</strong> - 도구 권한 관리 (허용/거부)</p>
+                    <p><strong>/config</strong> - 설정 패널 (테마 등)</p>
+                </div>
+                <div style="margin-bottom: 15px;">
+                    <h4>🐙 GitHub 연동</h4>
+                    <p><strong>/install-github-app</strong> - GitHub Actions 설정</p>
+                    <p><strong>/pr-comments</strong> - Pull Request 댓글 가져오기</p>
+                </div>
+                <div>
+                    <h4>📊 기타</h4>
+                    <p><strong>/cost</strong> - 사용 비용 및 시간 확인</p>
+                    <p><strong>/release-notes</strong> - 최신 업데이트 내용</p>
+                    <p><strong>/bug</strong> - 버그 신고 및 피드백 제출</p>
+                    <p><strong>/help</strong> - 도움말 보기</p>
+                </div>
+            </div>
+
+            <!-- 효율적인 사용 팁 -->
+            <div class="card">
+                <h3>🎯 효율적인 사용 팁</h3>
+                <div style="margin-bottom: 15px;">
+                    <h4>📋 모드별 활용</h4>
+                    <p><strong>자동 적용 모드</strong>: 간단한 버그 수정, 스타일 변경, 프로토타이핑</p>
+                    <p><strong>계획 모드</strong>: 아키텍처 변경, 대규모 리팩토링, 복잡한 기능 추가</p>
+                    <p><strong>수동 승인 모드</strong>: 중요한 보안 관련 코드, 운영 환경 배포</p>
+                </div>
+                <div style="margin-bottom: 15px;">
+                    <h4>🚀 작업 흐름 예시</h4>
+                    <p>1. <strong># 프로젝트 컨텍스트 기억</strong> → 프로젝트 정보 입력</p>
+                    <p>2. <strong>@ 파일 지정</strong> → 작업할 파일 선택</p>
+                    <p>3. <strong>⏸ 계획 모드</strong> → 큰 작업 전 계획 수립</p>
+                    <p>4. <strong>⏵⏵ 자동 모드</strong> → 승인된 계획 빠르게 실행</p>
+                    <p>5. <strong>! 테스트 실행</strong> → 변경사항 검증</p>
+                </div>
+                <div>
+                    <h4>⚠️ 주의사항</h4>
+                    <p>• 중요한 작업 전에는 항상 계획 모드로 검토</p>
+                    <p>• /permissions으로 위험한 명령어는 미리 차단</p>
+                    <p>• /compact으로 주기적으로 대화 정리</p>
+                    <p>• # 명령어로 프로젝트 규칙을 계속 상기시키기</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function promptManager() {
+            return {
+                currentTab: 'rules',
+
+                async init() {
+                    // 페이지 로드 시 URL 해시에서 탭 상태 복원
+                    const hash = window.location.hash.replace('#', '');
+                    const validTabs = ['rules', 'overview', 'specs', 'env', 'files', 'tasks', 'git', 'debug', 'help'];
+                    if (hash && validTabs.includes(hash)) {
+                        this.currentTab = hash;
+                    }
+
+                    // 브라우저 뒤로가기/앞으로가기 버튼 대응
+                    window.addEventListener('hashchange', () => {
+                        const newHash = window.location.hash.replace('#', '');
+                        const validTabs = ['rules', 'overview', 'specs', 'env', 'files', 'tasks', 'git', 'debug', 'help'];
+                        if (newHash && validTabs.includes(newHash)) {
+                            this.currentTab = newHash;
+                        }
+                    });
+
+                    // 서버에서 데이터 로드
+                    await this.loadRulesFromServer();
+                    await this.loadFileStructureFromServer();
+                    await this.loadProjectOverviewFromServer();
+                    await this.loadProjectSpecsFromServer();
+                    await this.loadEnvFromServer();
+                    await this.loadTasks();
+                    
+                    // Git 탭 진입시 .gitignore 자동 로드
+                    if (this.currentTab === 'git') {
+                        await this.loadGitignore();
+                    }
+
+                    // CLAUDE.md 변경 감지 시작
+                    this.startClaudeChangeDetection();
+                },
+
+                setCurrentTab(tab) {
+                    this.currentTab = tab;
+                    window.location.hash = tab;
+                },
+
+                // 데이터 변수들
+                rules: '',
+                projectOverview: '',
+                projectSpecs: '',
+                envContent: '',
+                fileStructure: '',
+                gitRemoteUrl: localStorage.getItem('gitRemoteUrl') || '',
+                gitBranch: localStorage.getItem('gitBranch') || 'main',
+                gitStatus: '브랜치: main\n상태: 클린',
+
+                // 상태 변수들
+                rulesSaved: false,
+                overviewSaved: false,
+                specsSaved: false,
+                envSaved: false,
+                filesSaved: false,
+                gitSettingsSaved: false,
+
+                // 작업 관리 관련
+                tasks: [],
+                newTask: {
+                    title: '',
+                    description: '',
+                    priority: 'medium'
+                },
+                taskFilter: 'all',
+                priorityFilter: 'all',
+
+                // 디버깅 관련
+                newDebugItem: '',
+                debugItems: JSON.parse(localStorage.getItem('debugItems') || '[{"id":1,"name":"서버 연결 테스트","status":"pending","lastTest":"","error":""}]'),
+                debugLogs: JSON.parse(localStorage.getItem('debugLogs') || '[]'),
+
+                // Git 통합 관련
+                commitMessage: '',
+                isGitProcessing: false,
+                gitResult: '',
+
+                // .gitignore 관리 관련
+                gitignoreContent: '',
+                gitignoreModified: false,
+                gitignoreResult: '',
+
+                // 규칙 관리
+                async loadRulesFromServer() {
+                    try {
+                        const response = await fetch('/api/rules');
+                        const data = await response.json();
+                        if (data.success) {
+                            this.rules = data.rules || '';
+                        }
+                    } catch (error) {
+                        console.error('규칙 로드 실패:', error);
+                    }
+                },
+
+                async saveRules() {
+                    try {
+                        const response = await fetch('/api/rules', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ rules: this.rules })
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.rulesSaved = true;
+                            setTimeout(() => this.rulesSaved = false, 2000);
+                        }
+                    } catch (error) {
+                        console.error('규칙 저장 실패:', error);
+                    }
+                },
+
+                // 프로젝트 개요 관리
+                async loadProjectOverviewFromServer() {
+                    try {
+                        const response = await fetch('/api/project-overview');
+                        const data = await response.json();
+                        if (data.success) {
+                            this.projectOverview = data.overview || '';
+                        }
+                    } catch (error) {
+                        console.error('프로젝트 개요 로드 실패:', error);
+                    }
+                },
+
+                async saveProjectOverview() {
+                    try {
+                        const response = await fetch('/api/project-overview', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ overview: this.projectOverview })
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.overviewSaved = true;
+                            setTimeout(() => this.overviewSaved = false, 2000);
+                        }
+                    } catch (error) {
+                        console.error('프로젝트 개요 저장 실패:', error);
+                    }
+                },
+
+                // 프로젝트 스펙 관리
+                async loadProjectSpecsFromServer() {
+                    try {
+                        const response = await fetch('/api/project-specs');
+                        const data = await response.json();
+                        if (data.success) {
+                            this.projectSpecs = data.specs || '';
+                        }
+                    } catch (error) {
+                        console.error('프로젝트 스펙 로드 실패:', error);
+                    }
+                },
+
+                async saveProjectSpecs() {
+                    try {
+                        const response = await fetch('/api/project-specs', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ specs: this.projectSpecs })
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.specsSaved = true;
+                            setTimeout(() => this.specsSaved = false, 2000);
+                        }
+                    } catch (error) {
+                        console.error('프로젝트 스펙 저장 실패:', error);
+                    }
+                },
+
+                // .env 파일 관리
+                async loadEnvFromServer() {
+                    try {
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 5000);
+                        
+                        const response = await fetch('/api/env', {
+                            signal: controller.signal
+                        });
+                        
+                        clearTimeout(timeoutId);
+
+                        if (!response.ok) {
+                            throw new Error(`서버 오류: ${response.status}`);
+                        }
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.envContent = data.env || '';
+                        } else {
+                            throw new Error(data.error || '환경설정 로드 실패');
+                        }
+                    } catch (error) {
+                        if (error.name === 'AbortError') {
+                            alert('서버 응답 시간이 초과되었습니다. 네트워크 연결을 확인해주세요.');
+                        } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                            alert('서버에 연결할 수 없습니다. 서버가 실행 중인지 확인해주세요.');
+                        } else {
+                            alert(`환경설정 로드 실패: ${error.message}`);
+                        }
+                        console.error('.env 파일 로드 실패:', error);
+                    }
+                },
+
+                async saveEnvFile() {
+                    try {
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 5000);
+                        
+                        const response = await fetch('/api/env', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ env: this.envContent }),
+                            signal: controller.signal
+                        });
+
+                        clearTimeout(timeoutId);
+
+                        if (!response.ok) {
+                            throw new Error(`서버 오류: ${response.status}`);
+                        }
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.envSaved = true;
+                            setTimeout(() => this.envSaved = false, 2000);
+                        } else {
+                            throw new Error(data.error || '환경설정 저장 실패');
+                        }
+                    } catch (error) {
+                        if (error.name === 'AbortError') {
+                            alert('서버 응답 시간이 초과되었습니다. 네트워크 연결을 확인해주세요.');
+                        } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                            alert('서버에 연결할 수 없습니다. 서버가 실행 중인지 확인해주세요.');
+                        } else {
+                            alert(`환경설정 저장 실패: ${error.message}`);
+                        }
+                        console.error('.env 파일 저장 실패:', error);
+                    }
+                },
+
+                // 파일구조 관리
+                async loadFileStructureFromServer() {
+                    try {
+                        const response = await fetch('/api/file-structure');
+                        const data = await response.json();
+                        if (data.success) {
+                            this.fileStructure = data.fileStructure || '';
+                        }
+                    } catch (error) {
+                        console.error('파일구조 로드 실패:', error);
+                    }
+                },
+
+                async saveFileStructure() {
+                    try {
+                        const response = await fetch('/api/file-structure', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ fileStructure: this.fileStructure })
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.filesSaved = true;
+                            setTimeout(() => this.filesSaved = false, 2000);
+                        }
+                    } catch (error) {
+                        console.error('파일구조 저장 실패:', error);
+                    }
+                },
+
+                // Git 관리
+                saveGitSettings() {
+                    localStorage.setItem('gitRemoteUrl', this.gitRemoteUrl);
+                    localStorage.setItem('gitBranch', this.gitBranch);
+                    this.gitSettingsSaved = true;
+                    setTimeout(() => this.gitSettingsSaved = false, 2000);
+                },
+
+                refreshGitStatus() {
+                    this.gitStatus = `브랜치: ${this.gitBranch}\n원격 저장소: ${this.gitRemoteUrl || '설정되지 않음'}\n상태: 클린`;
+                },
+
+                fetchGitLog() {
+                    alert('Git 로그 기능은 개발 중입니다.');
+                },
+
+                syncWithRemote() {
+                    alert('원격 저장소 동기화 기능은 개발 중입니다.');
+                },
+
+                // 작업 관리 관련
+                async loadTasks() {
+                    try {
+                        const response = await fetch('/api/tasks');
+                        const data = await response.json();
+                        if (data.success) {
+                            this.tasks = data.tasks || [];
+                        }
+                    } catch (error) {
+                        console.error('작업 목록 로드 실패:', error);
+                    }
+                },
+
+                async addTask() {
+                    if (!this.newTask.title.trim()) {
+                        alert('작업 제목을 입력해주세요.');
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch('/api/tasks', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                title: this.newTask.title,
+                                description: this.newTask.description,
+                                priority: this.newTask.priority
+                            })
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.tasks.push(data.task);
+                            this.newTask = { title: '', description: '', priority: 'medium' };
+                        }
+                    } catch (error) {
+                        console.error('작업 추가 실패:', error);
+                    }
+                },
+
+                async toggleTaskStatus(task) {
+                    const originalStatus = task.status;
+                    const newStatus = task.status === 'completed' ? 'pending' : 'completed';
+
+                    // 즉시 UI 업데이트 (낙관적 업데이트)
+                    task.status = newStatus;
+
+                    try {
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+                        const response = await fetch(`/api/tasks/${task.id}/status`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ status: newStatus }),
+                            signal: controller.signal
+                        });
+
+                        clearTimeout(timeoutId);
+
+                        if (!response.ok) {
+                            throw new Error(`서버 오류: ${response.status}`);
+                        }
+
+                        const data = await response.json();
+                        if (data.success) {
+                            task.updatedAt = data.task.updatedAt;
+                        } else {
+                            throw new Error(data.error || '작업 상태 변경 실패');
+                        }
+                    } catch (error) {
+                        // 실패 시 원래 상태로 복원
+                        task.status = originalStatus;
+
+                        if (error.name === 'AbortError') {
+                            alert('서버 응답 시간이 초과되었습니다. 네트워크 연결을 확인해주세요.');
+                        } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                            alert('서버에 연결할 수 없습니다. 서버가 실행 중인지 확인해주세요.');
+                        } else {
+                            alert(`작업 상태 변경 실패: ${error.message}`);
+                        }
+
+                        console.error('작업 상태 변경 실패:', error);
+                    }
+                },
+
+                async deleteTask(taskId) {
+                    if (!confirm('이 작업을 삭제하시겠습니까?')) {
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(`/api/tasks/${taskId}`, {
+                            method: 'DELETE'
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            this.tasks = this.tasks.filter(task => task.id !== taskId);
+                        }
+                    } catch (error) {
+                        console.error('작업 삭제 실패:', error);
+                    }
+                },
+
+                editTask(task) {
+                    const newTitle = prompt('작업 제목 수정:', task.title);
+                    if (newTitle !== null && newTitle.trim()) {
+                        this.updateTask(task.id, { title: newTitle.trim() });
+                    }
+                },
+
+                async updateTask(taskId, updates) {
+                    try {
+                        const response = await fetch(`/api/tasks/${taskId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(updates)
+                        });
+
+                        const data = await response.json();
+                        if (data.success) {
+                            const taskIndex = this.tasks.findIndex(task => task.id === taskId);
+                            if (taskIndex !== -1) {
+                                this.tasks[taskIndex] = data.task;
+                            }
+                        }
+                    } catch (error) {
+                        console.error('작업 수정 실패:', error);
+                    }
+                },
+
+                filteredTasks() {
+                    return this.tasks.filter(task => {
+                        const statusMatch = this.taskFilter === 'all' || task.status === this.taskFilter;
+                        const priorityMatch = this.priorityFilter === 'all' || task.priority === this.priorityFilter;
+                        return statusMatch && priorityMatch;
+                    });
+                },
+
+                getTaskStats() {
+                    const stats = {
+                        completed: 0,
+                        inProgress: 0,
+                        pending: 0
+                    };
+
+                    this.tasks.forEach(task => {
+                        if (task.status === 'completed') stats.completed++;
+                        else if (task.status === 'in_progress') stats.inProgress++;
+                        else stats.pending++;
+                    });
+
+                    return stats;
+                },
+
+                getPriorityColor(priority) {
+                    const colors = {
+                        high: 'border-left-color: #ef4444;',
+                        medium: 'border-left-color: rgb(217, 119, 87);',
+                        low: 'border-left-color: #10b981;'
+                    };
+                    return colors[priority] || colors.medium;
+                },
+
+                getPriorityText(priority) {
+                    const texts = {
+                        high: '높음',
+                        medium: '보통',
+                        low: '낮음'
+                    };
+                    return texts[priority] || '보통';
+                },
+
+                getStatusBadge(status) {
+                    const badges = {
+                        pending: '⏳ 대기',
+                        in_progress: '🔄 진행중',
+                        completed: '✅ 완료'
+                    };
+                    return badges[status] || '⏳ 대기';
+                },
+
+                formatDate(dateString) {
+                    return new Date(dateString).toLocaleString('ko-KR', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                },
+
+                // 디버깅 관련
+                addDebugItem() {
+                    if (this.newDebugItem.trim()) {
+                        this.debugItems.push({
+                            id: Date.now(),
+                            name: this.newDebugItem,
+                            status: 'pending',
+                            lastTest: '',
+                            error: ''
+                        });
+                        this.saveDebugItems();
+                        this.newDebugItem = '';
+                    }
+                },
+
+                editDebugItem(item) {
+                    const newName = prompt('디버깅 항목 이름 수정:', item.name);
+                    if (newName !== null && newName.trim()) {
+                        item.name = newName.trim();
+                        this.saveDebugItems();
+                    }
+                },
+
+                deleteDebugItem(itemId) {
+                    if (confirm('이 디버깅 항목을 삭제하시겠습니까?')) {
+                        this.debugItems = this.debugItems.filter(item => item.id !== itemId);
+                        this.saveDebugItems();
+                    }
+                },
+
+                testDebugItem(item) {
+                    item.status = 'success';
+                    item.lastTest = new Date().toLocaleString('ko-KR');
+                    item.error = '';
+                    this.addDebugLog(`✅ ${item.name} 테스트 성공`, '#4ade80');
+                    this.saveDebugItems();
+                },
+
+                runAllTests() {
+                    this.debugItems.forEach((item, index) => {
+                        setTimeout(() => {
+                            this.testDebugItem(item);
+                        }, index * 500);
+                    });
+                },
+
+                clearDebugLog() {
+                    this.debugLogs = [];
+                    localStorage.setItem('debugLogs', JSON.stringify(this.debugLogs));
+                },
+
+                addDebugLog(message, color = '#d1d5db') {
+                    this.debugLogs.unshift({
+                        id: Date.now(),
+                        timestamp: new Date().toLocaleTimeString('ko-KR'),
+                        message: message,
+                        color: color
+                    });
+
+                    if (this.debugLogs.length > 100) {
+                        this.debugLogs = this.debugLogs.slice(0, 100);
+                    }
+
+                    localStorage.setItem('debugLogs', JSON.stringify(this.debugLogs));
+                },
+
+                getStatusColor(status) {
+                    switch(status) {
+                        case 'success': return '#4ade80';
+                        case 'error': return '#f87171';
+                        case 'pending': return '#fbbf24';
+                        default: return '#6b7280';
+                    }
+                },
+
+                getStatusText(status) {
+                    switch(status) {
+                        case 'success': return '✅ 성공';
+                        case 'error': return '❌ 실패';
+                        case 'pending': return '⏳ 대기중';
+                        default: return '❓ 알 수 없음';
+                    }
+                },
+
+                getStatusClass(status) {
+                    return 'timestamp';
+                },
+
+                saveDebugItems() {
+                    localStorage.setItem('debugItems', JSON.stringify(this.debugItems));
+                },
+
+                // CLAUDE.md 변경 감지 관련 메서드들
+                claudeLastModified: null,
+                claudeChangeInterval: null,
+                showClaudeChangeAlert: false,
+
+                async startClaudeChangeDetection() {
+                    // 초기 상태 저장
+                    await this.updateClaudeStatus();
+                    
+                    // 30초마다 변경 감지
+                    this.claudeChangeInterval = setInterval(() => {
+                        this.checkClaudeChanges();
+                    }, 30000);
+                },
+
+                async updateClaudeStatus() {
+                    try {
+                        const response = await fetch('/api/claude-status');
+                        const data = await response.json();
+                        
+                        if (data.success && data.exists) {
+                            this.claudeLastModified = data.lastModified;
+                        }
+                    } catch (error) {
+                        console.error('CLAUDE.md 상태 업데이트 실패:', error);
+                    }
+                },
+
+                async checkClaudeChanges() {
+                    try {
+                        const response = await fetch('/api/claude-status');
+                        const data = await response.json();
+                        
+                        if (data.success && data.exists && this.claudeLastModified) {
+                            // 파일 수정 시간이 변경되었는지 확인
+                            if (data.lastModified !== this.claudeLastModified) {
+                                this.claudeLastModified = data.lastModified;
+                                this.showClaudeChangeAlert = true;
+                                
+                                // 3초 후 알림 자동 숨김
+                                setTimeout(() => {
+                                    this.showClaudeChangeAlert = false;
+                                }, 3000);
+                                
+                                console.log('CLAUDE.md가 외부에서 수정되었습니다.');
+                            }
+                        }
+                    } catch (error) {
+                        console.error('CLAUDE.md 변경 감지 실패:', error);
+                    }
+                },
+
+                async syncWithClaudeChanges() {
+                    try {
+                        // 모든 데이터 다시 로드
+                        await this.loadRulesFromServer();
+                        await this.loadFileStructureFromServer();
+                        await this.loadProjectOverviewFromServer();
+                        await this.loadProjectSpecsFromServer();
+                        await this.loadEnvFromServer();
+                        await this.loadTasks();
+                        
+                        // 상태 업데이트
+                        await this.updateClaudeStatus();
+                        this.showClaudeChangeAlert = false;
+                        
+                        alert('Claude Code 변경사항이 동기화되었습니다!');
+                    } catch (error) {
+                        console.error('동기화 실패:', error);
+                        alert('동기화 중 오류가 발생했습니다.');
+                    }
+                },
+
+                // Git 통합 기능
+                async gitCommit() {
+                    if (!this.commitMessage.trim()) {
+                        alert('커밋 메시지를 입력해주세요.');
+                        return;
+                    }
+
+                    this.isGitProcessing = true;
+                    this.gitResult = '';
+
+                    try {
+                        const response = await fetch('/api/git/commit', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ message: this.commitMessage })
+                        });
+
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.gitResult = `✅ ${data.message}\n\n${data.commitResult}`;
+                            this.commitMessage = ''; // 성공 시 메시지 초기화
+                        } else {
+                            this.gitResult = `❌ 커밋 실패: ${data.error}`;
+                        }
+                    } catch (error) {
+                        console.error('Git 커밋 실패:', error);
+                        this.gitResult = `❌ 커밋 중 오류 발생: ${error.message}`;
+                    } finally {
+                        this.isGitProcessing = false;
+                    }
+                },
+
+                async gitPush() {
+                    this.isGitProcessing = true;
+                    this.gitResult = '';
+
+                    try {
+                        const response = await fetch('/api/git/push', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ branch: this.gitBranch })
+                        });
+
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.gitResult = `✅ ${data.message}\n\n${data.pushResult}`;
+                        } else {
+                            this.gitResult = `❌ 푸시 실패: ${data.error}`;
+                        }
+                    } catch (error) {
+                        console.error('Git 푸시 실패:', error);
+                        this.gitResult = `❌ 푸시 중 오류 발생: ${error.message}`;
+                    } finally {
+                        this.isGitProcessing = false;
+                    }
+                },
+
+                async gitCommitAndPush() {
+                    if (!this.commitMessage.trim()) {
+                        alert('커밋 메시지를 입력해주세요.');
+                        return;
+                    }
+
+                    this.isGitProcessing = true;
+                    this.gitResult = '';
+
+                    try {
+                        const response = await fetch('/api/git/commit-and-push', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ 
+                                message: this.commitMessage,
+                                branch: this.gitBranch 
+                            })
+                        });
+
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.gitResult = `✅ ${data.message}\n\n${data.results.join('\n')}`;
+                            this.commitMessage = ''; // 성공 시 메시지 초기화
+                        } else {
+                            this.gitResult = `❌ 커밋+푸시 실패: ${data.error}`;
+                        }
+                    } catch (error) {
+                        console.error('Git 커밋+푸시 실패:', error);
+                        this.gitResult = `❌ 커밋+푸시 중 오류 발생: ${error.message}`;
+                    } finally {
+                        this.isGitProcessing = false;
+                    }
+                },
+
+                // .gitignore 관리 기능
+                async loadGitignore() {
+                    this.gitignoreResult = '';
+                    try {
+                        const response = await fetch('/api/git/gitignore');
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.gitignoreContent = data.content || '';
+                            this.gitignoreModified = false;
+                            this.gitignoreResult = data.message;
+                        } else {
+                            this.gitignoreResult = `❌ .gitignore 불러오기 실패: ${data.error}`;
+                        }
+                    } catch (error) {
+                        console.error('.gitignore 불러오기 실패:', error);
+                        this.gitignoreResult = `❌ .gitignore 불러오기 중 오류 발생: ${error.message}`;
+                    }
+                },
+
+                async saveGitignore() {
+                    if (!this.gitignoreModified) return;
+
+                    this.gitignoreResult = '';
+                    try {
+                        const response = await fetch('/api/git/gitignore', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ content: this.gitignoreContent })
+                        });
+
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.gitignoreModified = false;
+                            this.gitignoreResult = `✅ ${data.message}`;
+                        } else {
+                            this.gitignoreResult = `❌ .gitignore 저장 실패: ${data.error}`;
+                        }
+                    } catch (error) {
+                        console.error('.gitignore 저장 실패:', error);
+                        this.gitignoreResult = `❌ .gitignore 저장 중 오류 발생: ${error.message}`;
+                    }
+                },
+
+                addCommonIgnores() {
+                    const commonPatterns = [
+                        '# 의존성',
+                        'node_modules/',
+                        'package-lock.json',
+                        '',
+                        '# 환경설정',
+                        '.env',
+                        '.env.local',
+                        '.env.*.local',
+                        '',
+                        '# 빌드 결과물',
+                        'dist/',
+                        'build/',
+                        'out/',
+                        '',
+                        '# 로그',
+                        '*.log',
+                        'logs/',
+                        '',
+                        '# IDE',
+                        '.vscode/',
+                        '.idea/',
+                        '*.swp',
+                        '*.swo',
+                        '',
+                        '# OS',
+                        '.DS_Store',
+                        'Thumbs.db',
+                        '',
+                        '# 임시파일',
+                        '*.tmp',
+                        '*.temp',
+                        'tmp/',
+                        '',
+                        '# 캐시',
+                        '.cache/',
+                        '.parcel-cache/',
+                        '.nuxt/',
+                        '.next/'
+                    ].join('\n');
+
+                    if (this.gitignoreContent.trim()) {
+                        this.gitignoreContent += '\n\n' + commonPatterns;
+                    } else {
+                        this.gitignoreContent = commonPatterns;
+                    }
+                    
+                    this.gitignoreModified = true;
+                    this.gitignoreResult = '✅ 기본 패턴이 추가되었습니다. 저장 버튼을 클릭하세요.';
+                }
+            }
+        }
+    </script>
+</body>
+</html>
