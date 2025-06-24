@@ -1081,6 +1081,269 @@ app.post('/api/git/gitignore', async (req, res) => {
     }
 });
 
+// 프롬프트 히스토리 관리 API
+const PROMPTS_DATA_PATH = path.join(__dirname, 'promptmanager', 'data', 'prompts');
+
+// 프롬프트 메타데이터를 파싱하는 함수 (YAML frontmatter)
+function parsePromptFile(content) {
+    const frontmatterRegex = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
+    const match = content.match(frontmatterRegex);
+    
+    if (!match) {
+        return {
+            metadata: {},
+            content: content
+        };
+    }
+    
+    const [, frontmatter, promptContent] = match;
+    const metadata = {};
+    
+    // 간단한 YAML 파싱
+    frontmatter.split('\n').forEach(line => {
+        const [key, ...valueParts] = line.split(':');
+        if (key && valueParts.length > 0) {
+            const value = valueParts.join(':').trim().replace(/^["']|["']$/g, '');
+            metadata[key.trim()] = value;
+        }
+    });
+    
+    return {
+        metadata,
+        content: promptContent.trim()
+    };
+}
+
+// 프롬프트를 Markdown 파일로 저장하는 함수
+function createPromptFile(promptData) {
+    const { title, content, status = 'pending', gitCommit = null } = promptData;
+    const timestamp = new Date().toISOString();
+    const filename = `${new Date().toISOString().split('T')[0]}_${Date.now()}.md`;
+    
+    const frontmatter = [
+        '---',
+        `timestamp: ${timestamp}`,
+        `title: "${title}"`,
+        `status: ${status}`,
+        gitCommit ? `git_commit: ${gitCommit}` : '',
+        '---',
+        '',
+        content
+    ].filter(line => line !== '').join('\n');
+    
+    return { filename, content: frontmatter };
+}
+
+// 프롬프트 저장 API
+app.post('/api/prompts', async (req, res) => {
+    try {
+        const { title, content, autoCommit = false } = req.body;
+        
+        if (!title || !content) {
+            return res.status(400).json({
+                success: false,
+                error: '제목과 내용이 필요합니다.'
+            });
+        }
+        
+        await fs.ensureDir(PROMPTS_DATA_PATH);
+        
+        let gitCommit = null;
+        
+        // autoCommit이 true면 현재 변경사항을 커밋
+        if (autoCommit) {
+            try {
+                // Git add all
+                await execAsync('git add .');
+                
+                // Git commit
+                const commitMessage = `Prompt: ${title}`;
+                const { stdout: commitResult } = await execAsync(`git commit -m "${commitMessage}"`);
+                
+                // 커밋 해시 추출
+                const hashMatch = commitResult.match(/\[.+\s([a-f0-9]+)\]/);
+                if (hashMatch) {
+                    gitCommit = hashMatch[1];
+                }
+                
+                console.log('✅ 프롬프트 자동 커밋 완료:', gitCommit);
+            } catch (commitError) {
+                if (!commitError.message.includes('nothing to commit')) {
+                    console.warn('⚠️ 자동 커밋 실패:', commitError.message);
+                }
+            }
+        }
+        
+        // 프롬프트 파일 생성
+        const promptData = { title, content, status: 'pending', gitCommit };
+        const { filename, content: fileContent } = createPromptFile(promptData);
+        const filePath = path.join(PROMPTS_DATA_PATH, filename);
+        
+        await fs.writeFile(filePath, fileContent, 'utf8');
+        
+        // 프롬프트 목록을 CLAUDE.md에도 업데이트 (선택적)
+        // await updateCLAUDESection('프롬프트히스토리', `최근 프롬프트: ${title}`);
+        
+        res.json({
+            success: true,
+            message: '프롬프트가 성공적으로 저장되었습니다.',
+            prompt: {
+                filename,
+                title,
+                timestamp: new Date().toISOString(),
+                gitCommit,
+                autoCommit
+            }
+        });
+    } catch (error) {
+        console.error('❌ 프롬프트 저장 실패:', error);
+        res.status(500).json({
+            success: false,
+            error: `프롬프트 저장 실패: ${error.message}`
+        });
+    }
+});
+
+// 프롬프트 목록 조회 API
+app.get('/api/prompts', async (req, res) => {
+    try {
+        await fs.ensureDir(PROMPTS_DATA_PATH);
+        
+        const files = await fs.readdir(PROMPTS_DATA_PATH);
+        const prompts = [];
+        
+        for (const file of files) {
+            if (file.endsWith('.md')) {
+                const filePath = path.join(PROMPTS_DATA_PATH, file);
+                const content = await fs.readFile(filePath, 'utf8');
+                const { metadata, content: promptContent } = parsePromptFile(content);
+                
+                prompts.push({
+                    id: file.replace('.md', ''),
+                    filename: file,
+                    title: metadata.title || 'Untitled',
+                    timestamp: metadata.timestamp,
+                    status: metadata.status || 'pending',
+                    gitCommit: metadata.git_commit,
+                    preview: promptContent.substring(0, 200) + (promptContent.length > 200 ? '...' : ''),
+                    content: promptContent
+                });
+            }
+        }
+        
+        // 타임스탬프 기준 내림차순 정렬 (최신 순)
+        prompts.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+        
+        res.json({
+            success: true,
+            prompts,
+            count: prompts.length
+        });
+    } catch (error) {
+        console.error('❌ 프롬프트 목록 조회 실패:', error);
+        res.status(500).json({
+            success: false,
+            error: `프롬프트 목록 조회 실패: ${error.message}`
+        });
+    }
+});
+
+// 특정 프롬프트 조회 API
+app.get('/api/prompts/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const filePath = path.join(PROMPTS_DATA_PATH, `${id}.md`);
+        
+        if (!await fs.pathExists(filePath)) {
+            return res.status(404).json({
+                success: false,
+                error: '프롬프트를 찾을 수 없습니다.'
+            });
+        }
+        
+        const content = await fs.readFile(filePath, 'utf8');
+        const { metadata, content: promptContent } = parsePromptFile(content);
+        
+        res.json({
+            success: true,
+            prompt: {
+                id,
+                title: metadata.title || 'Untitled',
+                timestamp: metadata.timestamp,
+                status: metadata.status || 'pending',
+                gitCommit: metadata.git_commit,
+                content: promptContent
+            }
+        });
+    } catch (error) {
+        console.error('❌ 프롬프트 조회 실패:', error);
+        res.status(500).json({
+            success: false,
+            error: `프롬프트 조회 실패: ${error.message}`
+        });
+    }
+});
+
+// 프롬프트 상태 업데이트 API
+app.patch('/api/prompts/:id/status', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { status } = req.body;
+        
+        if (!['pending', 'in_progress', 'completed'].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                error: '유효하지 않은 상태입니다.'
+            });
+        }
+        
+        const filePath = path.join(PROMPTS_DATA_PATH, `${id}.md`);
+        
+        if (!await fs.pathExists(filePath)) {
+            return res.status(404).json({
+                success: false,
+                error: '프롬프트를 찾을 수 없습니다.'
+            });
+        }
+        
+        const content = await fs.readFile(filePath, 'utf8');
+        const { metadata, content: promptContent } = parsePromptFile(content);
+        
+        // 상태 업데이트
+        metadata.status = status;
+        
+        // 파일 다시 작성
+        const frontmatter = [
+            '---',
+            `timestamp: ${metadata.timestamp}`,
+            `title: "${metadata.title}"`,
+            `status: ${status}`,
+            metadata.git_commit ? `git_commit: ${metadata.git_commit}` : '',
+            '---',
+            '',
+            promptContent
+        ].filter(line => line !== '').join('\n');
+        
+        await fs.writeFile(filePath, frontmatter, 'utf8');
+        
+        res.json({
+            success: true,
+            message: '프롬프트 상태가 업데이트되었습니다.',
+            prompt: {
+                id,
+                status,
+                ...metadata
+            }
+        });
+    } catch (error) {
+        console.error('❌ 프롬프트 상태 업데이트 실패:', error);
+        res.status(500).json({
+            success: false,
+            error: `프롬프트 상태 업데이트 실패: ${error.message}`
+        });
+    }
+});
+
 // 서버 시작
 app.listen(PORT, () => {
     console.log(`🤖 프롬프트 매니저 서버가 실행되었습니다!`);
