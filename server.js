@@ -1015,13 +1015,62 @@ app.post('/api/git/gitignore', async (req, res) => {
         }
 
         const gitignorePath = path.join(__dirname, '.gitignore');
-        await fs.writeFile(gitignorePath, content, 'utf8');
+        
+        // 1. 기존 .gitignore 내용 읽기 (새로 추가된 항목 찾기 위해)
+        let oldContent = '';
+        if (await fs.pathExists(gitignorePath)) {
+            oldContent = await fs.readFile(gitignorePath, 'utf8');
+        }
 
+        // 2. .gitignore 파일 저장
+        await fs.writeFile(gitignorePath, content, 'utf8');
         console.log('✅ .gitignore 파일 업데이트 완료');
+
+        // 3. 새로 추가된 항목들을 파싱하여 Git에서 추적 중지
+        const results = ['✅ .gitignore 파일 저장 완료'];
+        
+        // 기존 내용과 새 내용을 라인별로 비교
+        const oldLines = oldContent.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+        const newLines = content.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+        
+        // 새로 추가된 패턴들 찾기
+        const addedPatterns = newLines.filter(line => !oldLines.includes(line));
+        
+        if (addedPatterns.length > 0) {
+            console.log('🔍 새로 추가된 .gitignore 패턴들:', addedPatterns);
+            
+            for (const pattern of addedPatterns) {
+                try {
+                    // Git에서 추적 중인 파일 중 해당 패턴과 일치하는 것들 찾기
+                    const { stdout: trackedFiles } = await execAsync(`git ls-files ${pattern}`);
+                    
+                    if (trackedFiles.trim()) {
+                        // 추적 중인 파일들이 있으면 Git에서 제거
+                        await execAsync(`git rm --cached ${pattern} -r`);
+                        results.push(`🗑️ Git에서 '${pattern}' 추적 중지 완료`);
+                        console.log(`✅ Git에서 '${pattern}' 추적 중지`);
+                    } else {
+                        results.push(`ℹ️ '${pattern}' - 추적 중인 파일 없음`);
+                    }
+                } catch (gitError) {
+                    // 해당 패턴과 일치하는 파일이 없거나 이미 제거된 경우
+                    if (gitError.message.includes('did not match any files') || 
+                        gitError.message.includes('pathspec')) {
+                        results.push(`ℹ️ '${pattern}' - 해당하는 파일이 없음`);
+                    } else {
+                        console.warn(`⚠️ '${pattern}' Git 제거 중 오류:`, gitError.message);
+                        results.push(`⚠️ '${pattern}' - Git 제거 실패: ${gitError.message}`);
+                    }
+                }
+            }
+        } else {
+            results.push('ℹ️ 새로 추가된 패턴이 없습니다');
+        }
 
         res.json({
             success: true,
-            message: '.gitignore 파일이 성공적으로 저장되었습니다.'
+            message: '.gitignore 파일이 저장되고 Git 추적이 자동으로 처리되었습니다.',
+            results: results
         });
     } catch (error) {
         console.error('❌ .gitignore 저장 실패:', error);

@@ -1,1 +1,17 @@
 tmp/
+test-folder/
+*.log
+node_modules/
+.env
+
+# IDE 설정 파일
+.idea/
+.vscode/
+
+# 런타임 데이터 파일
+prompmanager/data/*.json
+project-structure.json
+
+# 빌드 결과물
+dist/
+build/

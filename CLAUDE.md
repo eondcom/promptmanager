@@ -148,15 +148,13 @@ promptmanager/
 # 프로젝트 기술 스펙
 
 ## 기술 스택
-- **Frontend**: HTML5, CSS3, Alpine.js, Tailwind CSS v4
+- **Frontend**: HTML5, CSS3, Alpine.js
 - **Backend**: Node.js, Express.js
 - **Database**: File-based (JSON, Markdown)
 - **Version Control**: Git
 
 ## 아키텍처
-- modules/ : 기능단 (비즈니스 로직)
-- themes/ : 화면단 (UI 테마)
-- data/ : 데이터 저장소
+- /promptmanager/data/ : 데이터 저장소
 <!-- PROMPTMANAGER:END:프로젝트스펙 -->
 
 <!-- PROMPTMANAGER:START:환경설정 -->
@@ -188,9 +186,9 @@ promptmanager/
 - [x] UI 목업 완성 - Tailwind CSS v4를 사용한 다크 테마 UI 완성
 - [x] 프롬프트매니저 기본 구조 설계
 - [x] 파일 기반 데이터 저장 로직 완성
+- [x] Git 통합 기능 구현 - 자동 커밋/푸시 및 프롬프트-커밋 매핑
+- [x] 백엔드 API 완성
 
 ## 계획된 작업
-- [ ] Git 통합 기능 구현 - 자동 커밋/푸시 및 프롬프트-커밋 매핑
-- [ ] 백엔드 API 완성
 - [ ] 다중 프로젝트 지원 기능
 <!-- PROMPTMANAGER:END:작업관리 -->
