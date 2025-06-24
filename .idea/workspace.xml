@@ -4,9 +4,7 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="2e7a0d2c-dc1c-40ca-bbd2-467080a6f36e" name="변경" comment="">
-      <change beforePath="$PROJECT_DIR$/promptmanager/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/promptmanager/index.html" afterDir="false" />
-    </list>
+    <list default="true" id="2e7a0d2c-dc1c-40ca-bbd2-467080a6f36e" name="변경" comment="" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -78,7 +76,7 @@
       <workItem from="1750638738989" duration="4215000" />
       <workItem from="1750687857559" duration="21338000" />
       <workItem from="1750729845673" duration="1878000" />
-      <workItem from="1750769027117" duration="1756000" />
+      <workItem from="1750769027117" duration="2078000" />
     </task>
     <servers />
   </component>
