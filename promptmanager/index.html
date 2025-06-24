@@ -707,9 +707,14 @@ JWT_SECRET=your-jwt-secret"></textarea>
                     this.startClaudeChangeDetection();
                 },
 
-                setCurrentTab(tab) {
+                async setCurrentTab(tab) {
                     this.currentTab = tab;
                     window.location.hash = tab;
+                    
+                    // Git 탭으로 이동시 .gitignore 자동 로드
+                    if (tab === 'git') {
+                        await this.loadGitignore();
+                    }
                 },
 
                 // 데이터 변수들
