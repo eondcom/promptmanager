@@ -9,7 +9,7 @@ node_modules/
 .vscode/
 
 # 런타임 데이터 파일
-prompmanager/data/*.json
+promptmanager/data/*.json
 project-structure.json
 
 # 빌드 결과물

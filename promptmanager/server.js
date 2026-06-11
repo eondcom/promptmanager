@@ -4,16 +4,16 @@ const fs = require('fs-extra');
 const path = require('path');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 9999;
 
 // Middleware
 app.use(cors());
 app.use(express.json());
-app.use(express.static('.'));
+app.use(express.static(__dirname));
 
 // CLAUDE.md 파일 경로
-const CLAUDE_MD_PATH = path.join(__dirname, 'CLAUDE.md');
-const SECTIONS_PATH = path.join(__dirname, 'promptmanager', 'sections');
+const CLAUDE_MD_PATH = path.join(__dirname, '..', 'CLAUDE.md');
+const SECTIONS_PATH = path.join(__dirname, 'sections');
 
 // CLAUDE.md 섹션 업데이트 함수 (안전한 구분자 기반)
 async function updateCLAUDESection(sectionName, newContent) {
@@ -374,7 +374,7 @@ NODE_ENV=development
 
 ## 프로젝트 설정
 PROJECT_NAME=promptmanager
-DATA_PATH=./promptmanager/data
+DATA_PATH=./data
 
 ## Git 설정
 AUTO_COMMIT=true
@@ -408,7 +408,7 @@ app.post('/api/env', async (req, res) => {
 });
 
 // API: 작업 관리 시스템
-const TASKS_PATH = path.join(__dirname, 'promptmanager', 'data', 'tasks.json');
+const TASKS_PATH = path.join(__dirname, 'data', 'tasks.json');
 const TASKS_MD_PATH = path.join(SECTIONS_PATH, 'tasks.md');
 
 // MD를 JSON 배열로 파싱하는 함수
@@ -1082,7 +1082,7 @@ app.post('/api/git/gitignore', async (req, res) => {
 });
 
 // 프롬프트 히스토리 관리 API
-const PROMPTS_DATA_PATH = path.join(__dirname, 'promptmanager', 'data', 'prompts');
+const PROMPTS_DATA_PATH = path.join(__dirname, 'data', 'prompts');
 
 // 프롬프트 메타데이터를 파싱하는 함수 (YAML frontmatter)
 function parsePromptFile(content) {
